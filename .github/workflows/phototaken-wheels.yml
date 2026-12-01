@@ -1,0 +1,63 @@
+name: PhotoTaken wheels
+
+# rawpy 0.28.0 built against LibRaw master (Nikon High Efficiency NEF support),
+# only the two wheels PhotoTaken ships: Mac arm64 and Windows x64, Python 3.12.
+
+on: [push, workflow_dispatch]
+
+permissions: read-all
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+        - os-image: macos-15
+          os-name: mac
+          macos-min-version: '11.0'
+          python-arch: 'arm64'
+          python-version: '3.12'
+        - os-image: windows-2022
+          os-name: windows
+          python-arch: 'x86_64'
+          python-version: '3.12'
+
+    runs-on: ${{ matrix.config.os-image }}
+
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        submodules: true
+
+    - uses: actions/setup-python@v5
+      with:
+        python-version: ${{ matrix.config.python-version }}
+
+    - name: Build wheel (macOS)
+      if: matrix.config.os-name == 'mac'
+      run: .github/scripts/build-macos.sh
+      env:
+        MACOS_MIN_VERSION: ${{ matrix.config.macos-min-version }}
+        PYTHON_ARCH: ${{ matrix.config.python-arch }}
+        PYTHON_VERSION: ${{ matrix.config.python-version }}
+
+    - name: Build wheel (Windows)
+      if: matrix.config.os-name == 'windows'
+      run: .github/scripts/build-windows.ps1
+      shell: pwsh
+      env:
+        PYTHON_VERSION: ${{ matrix.config.python-version }}
+        PYTHON_ARCH: ${{ matrix.config.python-arch }}
+
+    - name: Check the wheel has LibRaw 0.23
+      shell: bash
+      run: |
+        python -m pip install numpy dist/*.whl
+        cd /
+        python -c "import rawpy; print(rawpy.__version__, rawpy.libraw_version); assert rawpy.libraw_version >= (0, 23, 0)"
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: wheel-${{ matrix.config.os-name }}-${{ matrix.config.python-arch }}-${{ matrix.config.python-version }}
+        path: dist
